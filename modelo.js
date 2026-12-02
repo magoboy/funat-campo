@@ -40,7 +40,30 @@ function novaVistoria(o){
   voltarEm:''                                                         // data combinada para voltar (opcional, só lembrete no aparelho)
  };
 }
-function medicaoCampo(){ return {local:'', horaIni:'', horaFim:'', leq:'', maximo:'', minimo:'', observacao:'', pos:null}; }   // pos: GPS do ponto de medição (0.9.13)
+function medicaoCampo(){ return {local:'', horaIni:'', horaFim:'', leq:'', maximo:'', minimo:'', observacao:'', pos:null, ponto:'', etapa:''}; }   // pos: GPS do ponto de medição (0.9.13); ponto e etapa (0.9.14)
+/* Medição de ruído em duas etapas (0.9.14, termo de ruídos 4.77.0): cada ponto (P1, P2, P3…) é medido com a fonte funcionando
+   (etapa "fonte") e depois sem a fonte (etapa "fundo"), no mesmo lugar: até 15 m entre os dois GPS. São pelo menos 3 pontos. */
+const TOL_PONTO_CAMPO=15, MIN_PONTOS_CAMPO=3;
+function pontosCampoRuido(v){
+ const grupos=[], por={};
+ ((v.ruido&&v.ruido.medicoes)||[]).forEach((m,i)=>{
+  const p=String(m.ponto||'').trim().toUpperCase(); if(!p) return;
+  if(!por[p]){ por[p]={ponto:p, fonte:null, fundo:null, iFonte:-1, iFundo:-1}; grupos.push(por[p]); }
+  if(m.etapa==='fonte' && !por[p].fonte){ por[p].fonte=m; por[p].iFonte=i; }
+  if(m.etapa==='fundo' && !por[p].fundo){ por[p].fundo=m; por[p].iFundo=i; }
+ });
+ grupos.forEach(g=>{ g.completo=!!(g.fonte && g.fundo); g.distancia=(g.fonte&&g.fundo)? distanciaM(g.fonte.pos, g.fundo.pos) : null; });
+ return grupos;
+}
+function proximoPontoCampo(v){ const n=((v.ruido&&v.ruido.medicoes)||[]).map(m=>{ const x=/^P(\d+)$/i.exec(String(m.ponto||'').trim()); return x? +x[1] : 0; }); return 'P'+(Math.max.apply(null, n.concat([0]))+1); }
+function pendenciasRuidoCampo(v){
+ const av=[], meds=(v.ruido&&v.ruido.medicoes)||[]; if(v.tipoDocumento!=='termo_ruido') return av;
+ const g=pontosCampoRuido(v), completos=g.filter(x=>x.completo && x.fonte.pos && x.fundo.pos).length;
+ if(completos<MIN_PONTOS_CAMPO) av.push('Ruído: '+completos+' de '+MIN_PONTOS_CAMPO+' pontos completos. Cada ponto precisa da medição com a fonte e da medição sem a fonte, com o GPS. Sem isso, o termo não sai no computador.');
+ meds.forEach((m,i)=>{ if(!m.pos) av.push('Ruído: medição '+(i+1)+' sem o GPS do ponto.'); if(!m.ponto || !m.etapa) av.push('Ruído: medição '+(i+1)+' sem o ponto ou a etapa.'); if(!String(m.leq||'').trim()) av.push('Ruído: medição '+(i+1)+' sem o LAeq.'); });
+ g.forEach(x=>{ if(x.distancia!==null && x.distancia>TOL_PONTO_CAMPO) av.push('Ruído: no '+x.ponto+', a medição sem a fonte está a '+Math.round(x.distancia)+' m da medição com a fonte (limite '+TOL_PONTO_CAMPO+' m).'); });
+ return av;
+}
 
 /* Começa a vistoria: registra data e hora na primeira vez em que ela é aberta para trabalhar */
 function iniciarVistoria(v, agora){
@@ -93,6 +116,7 @@ function pendenciasConcluir(v){
  const semLeg=v.fotos.map((f,i)=>String(f.legenda||'').trim()? 0 : i+1).filter(Boolean);
  if(semLeg.length) avisa.push('Foto(s) sem legenda: '+semLeg.join(', ')+'.');
  v.fotos.forEach((f,i)=>alertasFoto(v,f).forEach(al=>avisa.push('Foto '+(i+1)+': '+al.texto)));
+ pendenciasRuidoCampo(v).forEach(x=>avisa.push(x));
  return {bloqueia:bloqueia, avisa:avisa};
 }
 
@@ -139,7 +163,8 @@ function paraDocumento(v, fotosB64, elaborador){
            /* cada medição com o GPS do próprio ponto, quando marcado (0.9.13); sem ele, o do local da vistoria, como antes */
            medicoes:(R.medicoes||[]).map(m=>({local:m.local||'', data:v.dataVistoria||'', horaIni:m.horaIni||'', horaFim:m.horaFim||'',
              coordE:m.pos? (+m.pos.e).toFixed(2) : E, coordN:m.pos? (+m.pos.n).toFixed(2) : N, distancia:'', minimo:numeroOuNulo(m.minimo), maximo:numeroOuNulo(m.maximo), media:null, leq:numeroOuNulo(m.leq),
-             amostras:0, taxa:null, serie:null, grafico:null, arquivo:'', observacao:m.observacao||''})),
+             amostras:0, taxa:null, serie:null, grafico:null, arquivo:'', observacao:m.observacao||'',
+             ponto:String(m.ponto||'').trim().toUpperCase(), etapa:m.etapa||'', precisao:(m.pos&&m.pos.precisao!==undefined)? m.pos.precisao : null, justificativa:''})),
            fotos:fotos};
  }
  return s;
@@ -155,6 +180,9 @@ function impressaoDocumento(v){
     nesse ponto: senão, toda vistoria de arquivamento já entregue pareceria mudada e voltaria sozinha para a fila, regravando
     o arquivo da pasta. Mudar o tipo de verdade (Atendimento → Memorando) continua mudando a impressão. */
  if(doc.arq && doc.arq.expedienteTipo==='Atendimento') doc.arq.expedienteTipo='1Doc';
+ /* 0.9.14: ponto, etapa e precisão do GPS foram acrescentados a cada medição de ruído. A medição sem ponto nem etapa (feita
+    antes da 0.9.14) fica com a impressão antiga, para a vistoria já entregue não voltar sozinha para a fila. */
+ if(doc.ruido) doc.ruido.medicoes.forEach(m=>{ if(!m.ponto && !m.etapa){ delete m.ponto; delete m.etapa; delete m.precisao; delete m.justificativa; } });
  const txt=JSON.stringify(doc);
  let h=5381; for(let i=0;i<txt.length;i++) h=((h<<5)+h+txt.charCodeAt(i))|0;
  return (h>>>0).toString(36)+'.'+txt.length;

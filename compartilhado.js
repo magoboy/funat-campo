@@ -71,10 +71,43 @@ function camposDoBloco(o, id){
  if(mi){ const i=+mi[1]; if(!(o.infracoes||[])[i]) return [];
   return [{c:'infracoes.'+i+'.dispositivo', r:'Dispositivo', t:'linha'}, {c:'infracoes.'+i+'.dano', r:'Dano / infração identificado(a)', t:'texto'}, {c:'infracoes.'+i+'.tituloRel', r:'Título no relatório', t:'linha'}];
  }
+ if(id==='provas'){
+  const R=o.rel; if(!R || o.tipoDocumento!=='relatorio') return [];
+  const fs=[{c:'rel.provasIntro', r:'Frase de abertura dos meios de prova', t:'linha'}];
+  (Array.isArray(R.provas)? R.provas : []).forEach((p,i)=>{ if(!p || typeof p!=='object') return;
+   fs.push({c:'rel.provas.'+i+'.tipo', r:'Meio de prova '+(i+1)+': tipo', t:'linha'}, {c:'rel.provas.'+i+'.desc', r:'Meio de prova '+(i+1)+': descrição', t:'texto', min:2}); });
+  return fs.filter(f=>typeof caminhoValor(o, f.c)==='string');
+ }
+ const mv=/^inf(\d+)-val$/.exec(id);
+ if(mv) return camposDaValoracao(o, +mv[1]);
  if(id==='fotos'){
   const bloco=['rel','simp','arq','ruido'].find(k=>o[k] && Array.isArray(o[k].fotos) && o[k].fotos.length);
   if(!bloco) return [];
   return o[bloco].fotos.map((f,i)=>({c:bloco+'.fotos.'+i+'.legenda', r:'Legenda da foto '+(i+1), t:'linha'}));
  }
  return [];
+}
+/* Valoração: só o texto que sai no documento (justificativas e descrições). Os números e as escolhas ficam com o auxiliar.
+   Cada campo só aparece quando o documento o usa (ex.: justificativa do valor base só em artigo sem Quadro de Valoração). */
+function camposDaValoracao(o, i){
+ const inf=(o.infracoes||[])[i]; if(!inf || typeof inf!=='object') return [];
+ const pre=((o.infracoes||[]).length>1? 'Infração '+(i+1)+': ' : ''), cam=k=>'infracoes.'+i+'.'+k, fs=[];
+ const add=(k,r)=>fs.push({c:cam(k), r:pre+r, t:'texto', min:2});   // são muitos campos: caixas menores, que crescem com o texto
+ add('descricao', 'descrição da infração');
+ if(inf.tipo==='aberta'){
+  add('justCapacidade', 'justificativa da capacidade econômica');
+  add('justMotivacao', 'justificativa da motivação');
+  add('justAmbiente', 'justificativa dos efeitos para o meio ambiente');
+  add('justSaude', 'justificativa dos efeitos para a saúde pública');
+  let semTabela=false; try{ semTabela = typeof calcular==='function' && calcular(inf).temTabela===false; }catch(e){}
+  if(semTabela || String(inf.justBase||'').trim()) add('justBase', 'justificativa do valor base');
+  add('justAgravantes', 'justificativa das agravantes');
+  add('justAtenuantes', 'justificativa das atenuantes');
+ } else add('justExtensao', 'justificativa da extensão do dano');
+ if(inf.majoracao) add('majoracaoDesc', 'fundamento da majoração');
+ if(Number(inf.acrescimoValor)>0) add('acrescimoDesc', 'descrição do acréscimo');
+ add('justReincidencia', 'justificativa da reincidência');
+ /* primeira letra maiúscula quando não há o prefixo da infração */
+ fs.forEach(f=>{ if(!pre) f.r=f.r.charAt(0).toUpperCase()+f.r.slice(1); });
+ return fs.filter(f=>typeof caminhoValor(o, f.c)==='string');
 }

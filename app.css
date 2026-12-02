@@ -511,3 +511,11 @@ button.resumo-docs{width:100%;border:0;font:inherit;text-align:left;cursor:point
 /* GPS do ponto de medição (0.9.13) */
 .medicao .medicao-gps{margin-top:8px}
 .medicao [data-mgps]{margin-top:8px}
+
+/* ruído em duas etapas (0.9.14) */
+.etapas-campo{border-radius:10px;padding:8px 12px;margin:10px 0;background:#fdecea;color:#8c1d18}
+.etapas-campo.ok{background:#e6f4ea;color:#1d6b35}
+.etapas-campo b{display:block}
+.etapas-campo small{display:block;margin-top:4px;color:inherit}
+.medicao.et-fonte{border-left:5px solid #1f5fbf}
+.medicao.et-fundo{border-left:5px solid #e8710a}

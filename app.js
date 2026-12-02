@@ -2,8 +2,8 @@
    Rotas pelo endereço (#inicio, #vistorias, #nova, #v/<id>, #foto/<id>/<n>, #envios, #pronta/<id>, #config).
    Cada vistoria fica em vistorias/<id>.json e as fotos em fotos/<id>/<foto>.jpg, na memória interna do app. */
 
-const VERSAO_APP = '0.9.13 (piloto 18)';
-const CODIGO_APP = 26;              // sobe a cada APK: o Android só instala por cima versão com código maior
+const VERSAO_APP = '0.9.14 (piloto 19)';
+const CODIGO_APP = 27;              // sobe a cada APK: o Android só instala por cima versão com código maior
 let VIST = [];                       // vistorias carregadas
 let cfg = lerCfg();
 
@@ -226,28 +226,51 @@ function blocoRuido(v){
  const R=v.ruido;
  return '<details class="bloco"'+(R.usar||v.tipoDocumento==='termo_ruido'?' open':'')+' id="vRuido"><summary><span class="t-ic">'+ic('onda')+'</span><span><b>Medição de ruído</b><small>Anote o que o decibelímetro mostrou (NBR 10.151)</small></span></summary>'+
   '<label class="campo"><span>Condições do tempo</span><input data-r="meteorologia" value="'+esc(R.meteorologia)+'" placeholder="Ex.: tempo bom, sem vento"></label>'+
-  R.medicoes.map((m,i)=>'<div class="medicao"><div class="m-cab"><b>Medição '+(i+1)+'</b><button class="bt txt perigo" data-rm="'+i+'">Remover</button></div>'+
+  quadroEtapasCampo(v)+
+  R.medicoes.map((m,i)=>'<div class="medicao'+(m.etapa?' et-'+m.etapa:'')+'"><div class="m-cab"><b>Medição '+(i+1)+(m.ponto||m.etapa? ' · '+esc((m.ponto||'?')+' · '+(m.etapa==='fonte'?'com a fonte':m.etapa==='fundo'?'sem a fonte':'?')) : '')+'</b><button class="bt txt perigo" data-rm="'+i+'">Remover</button></div>'+
+   '<div class="linha2"><label class="campo"><span>Ponto</span><select data-m="'+i+'" data-k="ponto"><option value="">—</option>'+[1,2,3,4,5,6,7,8].map(n=>'<option'+(String(m.ponto||'').toUpperCase()==='P'+n?' selected':'')+'>P'+n+'</option>').join('')+'</select></label>'+
+   '<label class="campo"><span>Etapa</span><select data-m="'+i+'" data-k="etapa"><option value="">—</option><option value="fonte"'+(m.etapa==='fonte'?' selected':'')+'>1. Com a fonte</option><option value="fundo"'+(m.etapa==='fundo'?' selected':'')+'>2. Sem a fonte</option></select></label></div>'+
    '<label class="campo"><span>Ponto de medição</span><input data-m="'+i+'" data-k="local" value="'+esc(m.local)+'" placeholder="Ex.: calçada em frente ao nº 120"></label>'+
    '<div class="linha2"><label class="campo"><span>Início</span><input type="time" data-m="'+i+'" data-k="horaIni" value="'+esc(m.horaIni)+'"></label><label class="campo"><span>Fim</span><input type="time" data-m="'+i+'" data-k="horaFim" value="'+esc(m.horaFim)+'"></label></div>'+
    '<div class="linha3"><label class="campo"><span>LAeq dB(A)</span><input inputmode="decimal" data-m="'+i+'" data-k="leq" value="'+esc(m.leq)+'"></label><label class="campo"><span>Máx.</span><input inputmode="decimal" data-m="'+i+'" data-k="maximo" value="'+esc(m.maximo)+'"></label><label class="campo"><span>Mín.</span><input inputmode="decimal" data-m="'+i+'" data-k="minimo" value="'+esc(m.minimo)+'"></label></div>'+
    '<label class="campo"><span>Observação</span><input data-m="'+i+'" data-k="observacao" value="'+esc(m.observacao)+'"></label>'+gpsMedicaoHtml(v, m, i)+'</div>').join('')+
-  '<button class="bt claro largo" id="vMedir">'+ic('mais')+'Adicionar medição</button></details>';
+  '<button class="bt pri largo" id="vMedirPonto">'+ic('mais')+'Ponto novo ('+esc(proximoPontoCampo(v))+', com a fonte)</button>'+
+  pontosCampoRuido(v).filter(g=>g.fonte && !g.fundo).map(g=>'<button class="bt claro largo" data-refazer="'+esc(g.ponto)+'">'+ic('alvo')+'Medir de novo no '+esc(g.ponto)+' (sem a fonte)</button>').join('')+
+  '<button class="bt txt largo" id="vMedir">'+ic('mais')+'Medição avulsa</button></details>';
+}
+/* Quadro das duas etapas (0.9.14): o contador e o lembrete do procedimento */
+function quadroEtapasCampo(v){
+ const g=pontosCampoRuido(v), ok=g.filter(x=>x.completo && x.fonte.pos && x.fundo.pos).length;
+ return '<div class="etapas-campo'+(ok>=MIN_PONTOS_CAMPO?' ok':'')+'"><b>Pontos completos: '+ok+' de '+MIN_PONTOS_CAMPO+'</b>'
+  +'<small>1. Com a fonte funcionando, meça em 3 pontos e marque o GPS de cada um. 2. Peça para desligar a fonte e meça de novo nos mesmos pontos (até '+TOL_PONTO_CAMPO+' m), no mesmo período.</small></div>';
 }
 /* GPS do ponto de medição (0.9.13): a medição feita na casa de quem denunciou ou na divisa tem a coordenada dela. Sem isto,
    todas as medições iam para o Termo de ruídos com a coordenada do local da vistoria. */
+/* medição sem a fonte: a que distância está do ponto da etapa 1 (limite de 15 m) */
+function distEtapa1Html(v, m){
+ if(m.etapa!=='fundo') return '';
+ const g=pontosCampoRuido(v).find(x=>x.ponto===String(m.ponto||'').toUpperCase()); if(!g || !g.fonte || !g.fonte.pos) return '';
+ if(!m.pos) return '<p class="ajuda">Volte ao ponto da etapa 1: E '+esc(GEO.fmtUTM(g.fonte.pos.e))+' · N '+esc(GEO.fmtUTM(g.fonte.pos.n))+'.</p>';
+ const d=distanciaM(g.fonte.pos, m.pos);
+ return d===null? '' : '<small class="'+(d>TOL_PONTO_CAMPO?'ruim':'boa')+'">a '+esc(distanciaTexto(d))+' do ponto da etapa 1'+(d>TOL_PONTO_CAMPO? ' (mais de '+TOL_PONTO_CAMPO+' m: aproxime-se e marque de novo)' : '')+'</small>';
+}
 function gpsMedicaoHtml(v, m, i){
  if(!m.pos) return '<button class="bt claro largo" data-mgps="'+i+'">'+ic('alvo')+'Marcar o GPS deste ponto</button>'
-  +'<p class="ajuda">Sem o GPS do ponto, a medição vai para o computador com a coordenada do local da vistoria.</p>';
+  +(m.etapa==='fundo'? distEtapa1Html(v, m) : '')
+  +'<p class="ajuda">'+(v.tipoDocumento==='termo_ruido'? 'O GPS de cada ponto é obrigatório no termo de ruídos.' : 'Sem o GPS do ponto, a medição vai para o computador com a coordenada do local da vistoria.')+'</p>';
  const d=distanciaM(m.pos, v.local), ruim=m.pos.precisao!==null && m.pos.precisao>30;
  return '<div class="utm medicao-gps"><span class="fuso">GPS deste ponto · UTM 22 S</span><b>E '+esc(GEO.fmtUTM(m.pos.e))+' m</b><b>N '+esc(GEO.fmtUTM(m.pos.n))+' m</b>'
-  +'<small>'+(m.pos.precisao!==null? '<span class="'+(ruim?'ruim':'boa')+'">precisão ±'+m.pos.precisao+' m</span>' : '')+(d!==null? (m.pos.precisao!==null? ' · ' : '')+'a '+esc(distanciaTexto(d))+' do local da vistoria' : '')+'</small></div>'
+  +'<small>'+(m.pos.precisao!==null? '<span class="'+(ruim?'ruim':'boa')+'">precisão ±'+m.pos.precisao+' m</span>' : '')+(d!==null? (m.pos.precisao!==null? ' · ' : '')+'a '+esc(distanciaTexto(d))+' do local da vistoria' : '')+'</small>'
+  +(m.etapa==='fundo'? '<br>' : '')+distEtapa1Html(v, m)+'</div>'
   +'<div class="c-ac"><button class="bt claro" data-mgps="'+i+'">'+ic('alvo')+'Atualizar o GPS</button><button class="bt txt" data-mgps-tira="'+i+'">Tirar o GPS</button></div>';
 }
 async function registrarPosicaoMedicao(v, i){
  const m=v.ruido.medicoes[i]; if(!m) return;
  ocupado('Buscando o sinal do GPS…', {gps:true});
  try{ const p=await Aparelho.posicao(); m.pos=posicaoDe(p.lat, p.lon, p.precisao); await gravarVistoria(v); ocupado(false); mostrar(true);
-  aviso('GPS da medição '+(i+1)+' registrado'+(m.pos.precisao!==null? ' (±'+m.pos.precisao+' m)' : '')+'.'); }
+  aviso('GPS da medição '+(i+1)+' registrado'+(m.pos.precisao!==null? ' (±'+m.pos.precisao+' m)' : '')+'.');
+  if(m.etapa==='fundo'){ const g=pontosCampoRuido(v).find(x=>x.ponto===String(m.ponto||'').toUpperCase()), d=g&&g.fonte? distanciaM(g.fonte.pos, m.pos) : null;
+   if(d!==null && d>TOL_PONTO_CAMPO) alert('Você está a '+Math.round(d)+' m do ponto da etapa 1 ('+g.ponto+'). O limite é '+TOL_PONTO_CAMPO+' m. Volte ao mesmo lugar e marque o GPS de novo.'); } }
  catch(e){ ocupado(false); alert(e.message||String(e)); }
 }
 TELAS.v = function(id){
@@ -281,6 +304,9 @@ TELAS.v.ligar = function(id){
  const rd=$('#vRuido'); rd.ontoggle=()=>{ v.ruido.usar=rd.open; gravarDepois(v); };
  rd.querySelector('[data-r]').oninput=e=>{ v.ruido.meteorologia=e.target.value; gravarDepois(v); };
  $$('[data-m]').forEach(inp=>inp.oninput=()=>{ v.ruido.medicoes[+inp.dataset.m][inp.dataset.k]=inp.value; gravarDepois(v); });
+ $$('select[data-m]').forEach(sel=>sel.onchange=async()=>{ v.ruido.medicoes[+sel.dataset.m][sel.dataset.k]=sel.value; await gravarVistoria(v); mostrar(true); });
+ $('#vMedirPonto').onclick=async()=>{ const m=Object.assign(medicaoCampo(), {ponto:proximoPontoCampo(v), etapa:'fonte', horaIni:horaCurta()}); v.ruido.medicoes.push(m); v.ruido.usar=true; await gravarVistoria(v); mostrar(true); };
+ $$('[data-refazer]').forEach(b=>b.onclick=async()=>{ const m=Object.assign(medicaoCampo(), {ponto:b.dataset.refazer, etapa:'fundo', horaIni:horaCurta()}); v.ruido.medicoes.push(m); await gravarVistoria(v); mostrar(true); });
  $$('[data-rm]').forEach(b=>b.onclick=async()=>{ if(!confirm('Remover a medição '+(+b.dataset.rm+1)+'?')) return; v.ruido.medicoes.splice(+b.dataset.rm,1); await gravarVistoria(v); mostrar(true); });
  $$('[data-mgps]').forEach(b=>b.onclick=()=>registrarPosicaoMedicao(v, +b.dataset.mgps));
  $$('[data-mgps-tira]').forEach(b=>b.onclick=async()=>{ const i=+b.dataset.mgpsTira; if(!confirm('Tirar o GPS da medição '+(i+1)+'? Ela volta a usar a coordenada do local da vistoria.')) return; v.ruido.medicoes[i].pos=null; await gravarVistoria(v); mostrar(true); });
