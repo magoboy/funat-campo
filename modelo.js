@@ -60,7 +60,7 @@ function pendenciasRuidoCampo(v){
  const av=[], meds=(v.ruido&&v.ruido.medicoes)||[]; if(v.tipoDocumento!=='termo_ruido') return av;
  const g=pontosCampoRuido(v), completos=g.filter(x=>x.completo && x.fonte.pos && x.fundo.pos).length;
  if(completos<MIN_PONTOS_CAMPO) av.push('Ruído: '+completos+' de '+MIN_PONTOS_CAMPO+' pontos completos. Cada ponto precisa da medição com a fonte e da medição sem a fonte, com o GPS. Sem isso, o termo não sai no computador.');
- meds.forEach((m,i)=>{ if(!m.pos) av.push('Ruído: medição '+(i+1)+' sem o GPS do ponto.'); if(!m.ponto || !m.etapa) av.push('Ruído: medição '+(i+1)+' sem o ponto ou a etapa.'); if(!String(m.leq||'').trim()) av.push('Ruído: medição '+(i+1)+' sem o LAeq.'); });
+ meds.forEach((m,i)=>{ if(!m.pos) av.push('Ruído: medição '+(i+1)+' sem o GPS do ponto.'); if(!m.ponto || !m.etapa) av.push('Ruído: medição '+(i+1)+' sem o ponto ou a etapa.'); });
  g.forEach(x=>{ if(x.distancia!==null && x.distancia>TOL_PONTO_CAMPO) av.push('Ruído: no '+x.ponto+', a medição sem a fonte está a '+Math.round(x.distancia)+' m da medição com a fonte (limite '+TOL_PONTO_CAMPO+' m).'); });
  return av;
 }

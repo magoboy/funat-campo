@@ -2,8 +2,8 @@
    Rotas pelo endereço (#inicio, #vistorias, #nova, #v/<id>, #foto/<id>/<n>, #envios, #pronta/<id>, #config).
    Cada vistoria fica em vistorias/<id>.json e as fotos em fotos/<id>/<foto>.jpg, na memória interna do app. */
 
-const VERSAO_APP = '0.9.14 (piloto 19)';
-const CODIGO_APP = 27;              // sobe a cada APK: o Android só instala por cima versão com código maior
+const VERSAO_APP = '0.9.15 (piloto 20)';
+const CODIGO_APP = 28;              // sobe a cada APK: o Android só instala por cima versão com código maior
 let VIST = [];                       // vistorias carregadas
 let cfg = lerCfg();
 
@@ -224,7 +224,7 @@ function miniFoto(v, f, i){
 }
 function blocoRuido(v){
  const R=v.ruido;
- return '<details class="bloco"'+(R.usar||v.tipoDocumento==='termo_ruido'?' open':'')+' id="vRuido"><summary><span class="t-ic">'+ic('onda')+'</span><span><b>Medição de ruído</b><small>Anote o que o decibelímetro mostrou (NBR 10.151)</small></span></summary>'+
+ return '<details class="bloco"'+(R.usar||v.tipoDocumento==='termo_ruido'?' open':'')+' id="vRuido"><summary><span class="t-ic">'+ic('onda')+'</span><span><b>Medição de ruído</b><small>Pontos, etapas e GPS. Os níveis vêm do decibelímetro, no computador</small></span></summary>'+
   '<label class="campo"><span>Condições do tempo</span><input data-r="meteorologia" value="'+esc(R.meteorologia)+'" placeholder="Ex.: tempo bom, sem vento"></label>'+
   quadroEtapasCampo(v)+
   R.medicoes.map((m,i)=>'<div class="medicao'+(m.etapa?' et-'+m.etapa:'')+'"><div class="m-cab"><b>Medição '+(i+1)+(m.ponto||m.etapa? ' · '+esc((m.ponto||'?')+' · '+(m.etapa==='fonte'?'com a fonte':m.etapa==='fundo'?'sem a fonte':'?')) : '')+'</b><button class="bt txt perigo" data-rm="'+i+'">Remover</button></div>'+
@@ -232,7 +232,6 @@ function blocoRuido(v){
    '<label class="campo"><span>Etapa</span><select data-m="'+i+'" data-k="etapa"><option value="">—</option><option value="fonte"'+(m.etapa==='fonte'?' selected':'')+'>1. Com a fonte</option><option value="fundo"'+(m.etapa==='fundo'?' selected':'')+'>2. Sem a fonte</option></select></label></div>'+
    '<label class="campo"><span>Ponto de medição</span><input data-m="'+i+'" data-k="local" value="'+esc(m.local)+'" placeholder="Ex.: calçada em frente ao nº 120"></label>'+
    '<div class="linha2"><label class="campo"><span>Início</span><input type="time" data-m="'+i+'" data-k="horaIni" value="'+esc(m.horaIni)+'"></label><label class="campo"><span>Fim</span><input type="time" data-m="'+i+'" data-k="horaFim" value="'+esc(m.horaFim)+'"></label></div>'+
-   '<div class="linha3"><label class="campo"><span>LAeq dB(A)</span><input inputmode="decimal" data-m="'+i+'" data-k="leq" value="'+esc(m.leq)+'"></label><label class="campo"><span>Máx.</span><input inputmode="decimal" data-m="'+i+'" data-k="maximo" value="'+esc(m.maximo)+'"></label><label class="campo"><span>Mín.</span><input inputmode="decimal" data-m="'+i+'" data-k="minimo" value="'+esc(m.minimo)+'"></label></div>'+
    '<label class="campo"><span>Observação</span><input data-m="'+i+'" data-k="observacao" value="'+esc(m.observacao)+'"></label>'+gpsMedicaoHtml(v, m, i)+'</div>').join('')+
   '<button class="bt pri largo" id="vMedirPonto">'+ic('mais')+'Ponto novo ('+esc(proximoPontoCampo(v))+', com a fonte)</button>'+
   pontosCampoRuido(v).filter(g=>g.fonte && !g.fundo).map(g=>'<button class="bt claro largo" data-refazer="'+esc(g.ponto)+'">'+ic('alvo')+'Medir de novo no '+esc(g.ponto)+' (sem a fonte)</button>').join('')+
@@ -242,7 +241,7 @@ function blocoRuido(v){
 function quadroEtapasCampo(v){
  const g=pontosCampoRuido(v), ok=g.filter(x=>x.completo && x.fonte.pos && x.fundo.pos).length;
  return '<div class="etapas-campo'+(ok>=MIN_PONTOS_CAMPO?' ok':'')+'"><b>Pontos completos: '+ok+' de '+MIN_PONTOS_CAMPO+'</b>'
-  +'<small>1. Com a fonte funcionando, meça em 3 pontos e marque o GPS de cada um. 2. Peça para desligar a fonte e meça de novo nos mesmos pontos (até '+TOL_PONTO_CAMPO+' m), no mesmo período.</small></div>';
+  +'<small>1. Com a fonte funcionando, meça em 3 pontos e marque o GPS de cada um. 2. Peça para desligar a fonte e meça de novo nos mesmos pontos (até '+TOL_PONTO_CAMPO+' m), no mesmo período. Os níveis (LAeq, máximo e mínimo) entram no computador, pelo arquivo do decibelímetro.</small></div>';
 }
 /* GPS do ponto de medição (0.9.13): a medição feita na casa de quem denunciou ou na divisa tem a coordenada dela. Sem isto,
    todas as medições iam para o Termo de ruídos com a coordenada do local da vistoria. */
