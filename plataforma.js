@@ -195,6 +195,10 @@ const Pasta = MODO_WEB ? new Proxy({}, {get:(_, k)=> k==='configuracao'? async()
   lerVersao:pasta=>pl.lerVersao({pasta:pasta}),
   baixarAtualizacao:async (o, aoProgresso)=>{ const h=await pl.addListener('progressoAtualizacao', p=>aoProgresso && aoProgresso(p.lidos, p.total));
    try{ return await pl.baixarAtualizacao({pasta:o.pasta, arquivo:o.arquivo, tamanho:String(o.tamanho), sha256:o.sha256}); } finally{ h.remove(); } },
+  /* atualização pelo GitHub (0.9.16): o endereço do apk.json fica no código nativo; o do APK tem de ser da Release do funat-campo */
+  lerVersaoWeb:()=>pl.lerVersaoWeb(),
+  baixarAtualizacaoWeb:async (o, aoProgresso)=>{ const h=await pl.addListener('progressoAtualizacao', p=>aoProgresso && aoProgresso(p.lidos, p.total));
+   try{ return await pl.baixarAtualizacaoWeb({url:o.url, tamanho:String(o.tamanho), sha256:o.sha256}); } finally{ h.remove(); } },
   podeInstalar:async()=>(await pl.podeInstalar()).pode,
   abrirPermissaoInstalar:()=>pl.abrirPermissaoInstalar(),
   instalarAtualizacao:()=>pl.instalarAtualizacao(),
@@ -230,7 +234,13 @@ const Pasta = MODO_WEB ? new Proxy({}, {get:(_, k)=> k==='configuracao'? async()
   lerVersao:async ()=>{ if(!conf.temSenha) throw erro('O acesso à pasta ainda não foi configurado.','SEM_CONFIG');
    if(localStorage.getItem('funat-simular-atualizacao')!=='1') return {existe:false};
    return {existe:true, texto:JSON.stringify({versao:'9.9.9 (simulada)', codigo:999, arquivo:'FUNAT Fiscalização 9.9.9.apk', tamanho:10515509, sha256:'0'.repeat(64), minimo:Number(localStorage.getItem('funat-simular-minimo')||0), novidades:['Itinerário do dia (simulado)','Atualização automática']})}; },
-  baixarAtualizacao:async (o, aoProgresso)=>{ for(let l=0; l<o.tamanho; l+=2e6){ aoProgresso && aoProgresso(l, o.tamanho); await new Promise(r=>setTimeout(r,150)); } aoProgresso && aoProgresso(o.tamanho, o.tamanho); return {caminho:'simulado/atualizacao.apk', tamanho:o.tamanho}; },
+  /* pela internet: localStorage['funat-simular-atualizacao-web']='1' (ou '0' para simular sem internet) */
+  lerVersaoWeb:async ()=>{ const m=localStorage.getItem('funat-simular-atualizacao-web'); if(m==='0') throw erro('Sem internet.','SEM_INTERNET');
+   if(m!=='1') return {existe:false};
+   return {existe:true, texto:JSON.stringify({versao:'9.9.9 (simulada)', codigo:999, arquivo:'FUNAT-Fiscalizacao-9.9.9.apk', url:'https://github.com/magoboy/funat-campo/releases/download/v9.9.9/FUNAT-Fiscalizacao-9.9.9.apk', tamanho:10515509, sha256:'0'.repeat(64), minimo:0, novidades:['Atualização pela internet (simulada)']})}; },
+  baixarAtualizacaoWeb:async (o, aoProgresso)=>{ if(localStorage.getItem('funat-simular-falha-web')==='1') throw erro('Sem internet.','SEM_INTERNET');
+   for(let l=0; l<o.tamanho; l+=2e6){ aoProgresso && aoProgresso(l, o.tamanho); await new Promise(r=>setTimeout(r,150)); } aoProgresso && aoProgresso(o.tamanho, o.tamanho); window.__baixouWeb=o.url; return {caminho:'simulado/atualizacao.apk', tamanho:o.tamanho}; },
+  baixarAtualizacao:async (o, aoProgresso)=>{ for(let l=0; l<o.tamanho; l+=2e6){ aoProgresso && aoProgresso(l, o.tamanho); await new Promise(r=>setTimeout(r,150)); } aoProgresso && aoProgresso(o.tamanho, o.tamanho); window.__baixouPasta=o.arquivo; return {caminho:'simulado/atualizacao.apk', tamanho:o.tamanho}; },
   podeInstalar:async()=>localStorage.getItem('funat-simular-permissao')!=='0',
   abrirPermissaoInstalar:async()=>{ localStorage.setItem('funat-simular-permissao','1'); },
   instalarAtualizacao:async()=>{ window.__instalou=true; },

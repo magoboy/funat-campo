@@ -1,0 +1,17 @@
+{
+ "versao": "0.9.16 (piloto 21)",
+ "codigo": 29,
+ "arquivo": "FUNAT-Fiscalizacao-0.9.16.apk",
+ "url": "https://github.com/magoboy/funat-campo/releases/download/v0.9.16/FUNAT-Fiscalizacao-0.9.16.apk",
+ "tamanho": 10615562,
+ "sha256": "8857752c5b74b9671c26c2504048a31a851b661b2f4b2e7b3957cf6bfa0593a7",
+ "minimo": 0,
+ "novidades": [
+  "O app do Android se atualiza pela internet, sem depender da pasta da rede. A pasta da FUNAT continua de reserva",
+  "Ruído em duas etapas: cada ponto (P1, P2, P3) é medido com a fonte e depois sem ela, no mesmo lugar",
+  "O celular não pede mais LAeq, máximo e mínimo: os níveis entram no computador, pelo arquivo do decibelímetro",
+  "O app mostra os pontos completos (são 3) e a distância até o ponto da etapa 1 (até 15 m). O GPS de cada medição é obrigatório",
+  "Termo de arquivamento: o tipo do expediente vai como está (Atendimento, Memorando…), e não mais como “1Doc”",
+  "Busca no Planejar o dia e em Vistorias: protocolo com ou sem ponto, rua, autuado ou assunto, sem diferença de acento"
+ ]
+}

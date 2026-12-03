@@ -482,4 +482,25 @@ function avaliarVersao(v, codigoAtual){
  return {valida:true, versao:String(v.versao||v.codigo).slice(0,40), codigo:v.codigo, arquivo:String(v.arquivo), tamanho:v.tamanho, sha256:String(v.sha256).toLowerCase(), minimo:minimo,
   novidades:(Array.isArray(v.novidades)? v.novidades : []).map(x=>String(x).slice(0,140)).slice(0,6), nova:v.codigo>codigoAtual, abaixoDoMinimo:codigoAtual<minimo};
 }
-if(typeof module!=='undefined') module.exports={avaliarVersao, impressaoDocumento, conferirMudancaDepoisDeEnviar, jaFiscalizadaNaPlanilha, mesclarCorrecoes, aplicarEscolhas, completarRascunho, parseProtocolo, chaveProtocolo, mesmoProtocolo, idDemanda, fiscalizadaEm, separarEndereco, vistoriaDaDemanda, resumoDocumento, unirDocumentos, grupoDocumento, diasUteisDesde, pendentesEnvio, nomeComSufixo, caminhoSmb, ultimaParte, novaVistoria, iniciarVistoria, posicaoDe, exifDaFoto, alertasFoto, pendenciasConcluir, paraDocumento, nomeArquivoVistoria, protocoloTexto, jaFiscalizadaNaPlanilha, demandaDaVistoria, SITUACOES_FISCALIZADA};
+/* ---------- atualização pelo GitHub (0.9.16) ----------
+   O site do iPhone (GitHub Pages) leva apk.json: o mesmo formato do versao.json da pasta, com "url" do APK na Release.
+   Só vale endereço da Release do funat-campo; o resto da conferência (tamanho, SHA-256, assinatura) é igual ao da pasta. */
+const PREFIXO_APK_WEB='https://github.com/magoboy/funat-campo/releases/download/';
+function avaliarVersaoWeb(v, codigoAtual){
+ const r=avaliarVersao(v, codigoAtual); if(!r.valida) return r;
+ const url=String(v.url||'');
+ if(url.indexOf(PREFIXO_APK_WEB)!==0 || !/^[A-Za-z0-9._\/-]+\.apk$/.test(url.slice(PREFIXO_APK_WEB.length)) || url.indexOf('..')>=0) return {valida:false};
+ return Object.assign(r, {url:url});
+}
+/* Qual versão oferecer: a de código maior entre a da internet e a da pasta. Empate: a da internet, e a pasta fica de reserva
+   se tiver o mesmo arquivo (mesmo SHA-256). null quando nenhuma é mais nova que a instalada. */
+function escolherAtualizacao(web, pasta, codigoAtual){
+ const ok=x=>x && x.valida && x.codigo>codigoAtual;
+ const w=ok(web)? web : null, p=ok(pasta)? pasta : null;
+ if(!w && !p) return null;
+ const base=(w && (!p || w.codigo>=p.codigo))? w : p, fonte=base===w? 'web' : 'pasta';
+ const a={versao:base.versao, codigo:base.codigo, arquivo:base.arquivo, tamanho:base.tamanho, sha256:base.sha256, minimo:base.minimo, novidades:base.novidades, fonte:fonte};
+ if(fonte==='web'){ a.url=w.url; if(p && p.codigo===w.codigo && p.sha256===w.sha256){ a.naPasta=true; a.arquivoPasta=p.arquivo; } }
+ return a;
+}
+if(typeof module!=='undefined') module.exports={avaliarVersao, avaliarVersaoWeb, escolherAtualizacao, impressaoDocumento, conferirMudancaDepoisDeEnviar, jaFiscalizadaNaPlanilha, mesclarCorrecoes, aplicarEscolhas, completarRascunho, parseProtocolo, chaveProtocolo, mesmoProtocolo, idDemanda, fiscalizadaEm, separarEndereco, vistoriaDaDemanda, resumoDocumento, unirDocumentos, grupoDocumento, diasUteisDesde, pendentesEnvio, nomeComSufixo, caminhoSmb, ultimaParte, novaVistoria, iniciarVistoria, posicaoDe, exifDaFoto, alertasFoto, pendenciasConcluir, paraDocumento, nomeArquivoVistoria, protocoloTexto, jaFiscalizadaNaPlanilha, demandaDaVistoria, SITUACOES_FISCALIZADA};

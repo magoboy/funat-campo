@@ -2,8 +2,8 @@
    Rotas pelo endereço (#inicio, #vistorias, #nova, #v/<id>, #foto/<id>/<n>, #envios, #pronta/<id>, #config).
    Cada vistoria fica em vistorias/<id>.json e as fotos em fotos/<id>/<foto>.jpg, na memória interna do app. */
 
-const VERSAO_APP = '0.9.15 (piloto 20)';
-const CODIGO_APP = 28;              // sobe a cada APK: o Android só instala por cima versão com código maior
+const VERSAO_APP = '0.9.16 (piloto 21)';
+const CODIGO_APP = 29;              // sobe a cada APK: o Android só instala por cima versão com código maior
 let VIST = [];                       // vistorias carregadas
 let cfg = lerCfg();
 
@@ -115,7 +115,7 @@ TELAS.config = function(){
   (cfg.nome && !MODO_WEB? '<section class="bloco"><h2>Pasta da FUNAT</h2><p class="ajuda">'+(cfg.pasta? 'Envia para: <b>'+esc(cfg.pasta.nome)+'</b> › VISTORIAS' : 'Ainda não configurada.')+'</p><button class="bt claro largo" data-ir="#pasta">'+ic('enviar')+(cfg.pasta?'Alterar acesso ou pasta':'Configurar acesso à pasta')+'</button></section>' : '')+
   (cfg.nome? '<section class="bloco"><h2>Demandas da planilha</h2><p class="ajuda">'+(cfg.planilhaAtiva? 'Ligado'+(DEMANDAS&&DEMANDAS.fiscal?': demandas de <b>'+esc(DEMANDAS.fiscal)+'</b>':'')+'.' : 'Desligado. Com a chave do seu nome, as demandas que o Pedro distribui para você aparecem em “Para vistoriar”.')+'</p><button class="bt claro largo" data-ir="#planilha">'+ic('lista')+(cfg.planilhaAtiva?'Chave e situação':'Ligar com a minha chave')+'</button></section>' : '')+
   blocoAtualizacaoWeb()+(cfg.nome? blocoSemInternet() : '')+'<section class="bloco"><h2>Sobre esta versão</h2><p class="ajuda">FUNAT Fiscalização '+esc(VERSAO_APP)+(MODO_WEB? '. Versão para iPhone: fotos, posições e anotações ficam neste iPhone até você exportar. Ao concluir, toque em “Exportar e salvar na pasta” e guarde o arquivo na sua pasta VISTORIAS pelo app Arquivos.' : '. Fotos, posições e anotações ficam neste aparelho. Ao concluir uma vistoria, o app a envia para a subpasta VISTORIAS da sua pasta, quando o celular está no Wi-Fi da FUNAT. Ele não grava em nenhum outro lugar da rede.')+'</p>'+
-  (!MODO_WEB && cfg.nome? '<p class="ajuda">'+(atualizacaoDisponivel()? '<a href="#atualizar"><b>Nova versão '+esc(cfg.atualizacao.versao)+' disponível.</b></a>' : 'Atualizações: o app confere sozinho a pasta '+esc(PASTA_ATUALIZACAO)+' quando está no Wi-Fi da FUNAT'+(cfg.versaoConferidaEm? ' (última conferência '+esc(quandoRelativo(new Date(cfg.versaoConferidaEm).toISOString()))+')' : '')+'.')+(DEMANDAS && DEMANDAS.versaoScript? ' Script da planilha: versão '+esc(DEMANDAS.versaoScript)+'.' : '')+'</p><button class="bt claro largo" id="cfAtualizar">'+ic('baixar')+'Procurar atualização agora</button>' : '')+'</section>'+
+  (!MODO_WEB && cfg.nome? '<p class="ajuda">'+(atualizacaoDisponivel()? '<a href="#atualizar"><b>Nova versão '+esc(cfg.atualizacao.versao)+' disponível.</b></a>' : 'Atualizações: o app confere sozinho pela internet e, no Wi-Fi da FUNAT, na pasta '+esc(PASTA_ATUALIZACAO)+(cfg.versaoConferidaEm? ' (última conferência '+esc(quandoRelativo(new Date(cfg.versaoConferidaEm).toISOString()))+')' : '')+'.')+(DEMANDAS && DEMANDAS.versaoScript? ' Script da planilha: versão '+esc(DEMANDAS.versaoScript)+'.' : '')+'</p><button class="bt claro largo" id="cfAtualizar">'+ic('baixar')+'Procurar atualização agora</button>' : '')+'</section>'+
   '<div class="rodape-fixo"><button class="bt pri largo" id="cfOk">'+(cfg.nome? 'Salvar' : 'Começar')+'</button></div></main>';
 };
 TELAS.config.ligar = function(){ ligarAtualizacaoWeb(); const ca=$('#cfAtualizar'); if(ca) ca.onclick=async()=>{ await conferirAtualizacao({forcar:true}); mostrar(true); };
@@ -1380,10 +1380,11 @@ TELAS.camera.ligar = function(){ $$('[data-cam]').forEach(b=>b.onclick=async()=>
 
 function naoAchou(){ return topo('Não encontrada', {voltar:true})+'<main class="pag"><div class="vazio"><p>Esta vistoria não existe mais neste aparelho.</p><button class="bt pri" data-ir="#inicio">Ir para o início</button></div></main>'; }
 
-/* ======================= atualização do app pela pasta da FUNAT (0.8.0) =======================
-   Na pasta de atualização ficam o .apk e o versao.json (copiado por último). O app confere quando alcança a pasta
-   (ao abrir e ao voltar para ele; no máximo a cada 30 minutos) e avisa. Quem instala é o auxiliar: o Android sempre
-   pede a confirmação. Abaixo da versão mínima, o app continua vistoriando, mas não envia nada para a pasta. */
+/* ======================= atualização do app (pasta da FUNAT desde a 0.8.0; GitHub desde a 0.9.16) =======================
+   Duas fontes, com a mesma conferência: o apk.json do site (GitHub Pages), que aponta o APK da Release, e o versao.json
+   da pasta da rede (reserva para quando não há internet). O app confere ao abrir e ao voltar para ele (no máximo a cada
+   30 minutos) e avisa. Quem instala é o auxiliar: o Android sempre pede a confirmação. Abaixo da versão mínima, o app
+   continua vistoriando, mas não envia nada para a pasta. */
 const PASTA_ATUALIZACAO=(typeof CONFIG_APP!=='undefined' && CONFIG_APP.pastaAtualizacao) || 'FISCALIZAÇÃO\\APP DE CAMPO';
 const MSG_ATUALIZAR='Este app está desatualizado: atualize para enviar. Você pode continuar vistoriando normalmente.';
 function atualizacaoDisponivel(){ const a=cfg.atualizacao; return a && a.codigo>CODIGO_APP? a : null; }
@@ -1392,16 +1393,29 @@ function atualizacaoDisponivel(){ const a=cfg.atualizacao; return a && a.codigo>
 function bloqueadoParaEnviar(){ const a=atualizacaoDisponivel(); return !!(a && a.minimo>CODIGO_APP && cfg.apkConferido===a.codigo); }
 let conferindoVersao=false;
 async function conferirAtualizacao(op){
- op=op||{}; if(MODO_WEB || !cfg.pasta || conferindoVersao) return;
+ op=op||{}; if(MODO_WEB || conferindoVersao) return;
  if(!op.forcar && Date.now()-(cfg.versaoConferidaEm||0)<30*60e3) return;
  conferindoVersao=true;
  try{
-  const r=await Pasta.lerVersao(PASTA_ATUALIZACAO); let v={valida:false};
-  if(r.existe){ try{ v=avaliarVersao(JSON.parse(r.texto), CODIGO_APP); }catch(e){} }
-  cfg.versaoConferidaEm=Date.now();
-  cfg.atualizacao=v.valida? {versao:v.versao, codigo:v.codigo, arquivo:v.arquivo, tamanho:v.tamanho, sha256:v.sha256, minimo:v.minimo, novidades:v.novidades} : null;
-  gravarCfg();
-  if(op.forcar) aviso(atualizacaoDisponivel()? 'Nova versão '+cfg.atualizacao.versao+' disponível.' : r.existe && !v.valida? 'O arquivo versao.json da pasta não está no formato esperado.' : r.existe? 'O app já está na versão mais nova.' : 'Nenhuma versão publicada em '+PASTA_ATUALIZACAO+'.', 4500);
+  /* as duas fontes ao mesmo tempo: a internet (qualquer rede) e a pasta (só no Wi-Fi da FUNAT, se configurada) */
+  const ler=async (f, avaliar)=>{ try{ const r=await f(); if(!r.existe) return {lida:true, v:null};
+    let v={valida:false}; try{ v=avaliar(JSON.parse(r.texto), CODIGO_APP); }catch(e){} return {lida:true, v:v}; }catch(e){ return {lida:false, erro:e}; } };
+  const [w, p]=await Promise.all([
+   IS_IOS? {lida:false} : ler(()=>Pasta.lerVersaoWeb(), avaliarVersaoWeb),
+   cfg.pasta? ler(()=>Pasta.lerVersao(PASTA_ATUALIZACAO), avaliarVersao) : {lida:false}]);
+  if(!w.lida && !p.lida){
+   if(op.forcar) aviso('Não foi possível conferir: sem internet e fora do alcance da pasta da FUNAT.'+(p.erro && p.erro.message? ' ('+p.erro.message+')' : ''), 6000);
+   return;
+  }
+  const antes=cfg.atualizacao;
+  let a=escolherAtualizacao(w.lida? w.v : null, p.lida? p.v : null, CODIGO_APP);
+  /* a fonte que não respondeu agora não apaga o que ela tinha mostrado antes */
+  if(!a && antes && antes.codigo>CODIGO_APP && ((antes.fonte==='pasta' && !p.lida) || (antes.fonte==='web' && !w.lida))) a=antes;
+  cfg.versaoConferidaEm=Date.now(); cfg.atualizacao=a; gravarCfg();
+  if(op.forcar){
+   const invalida=(w.lida && w.v && !w.v.valida) || (p.lida && p.v && !p.v.valida);
+   aviso(atualizacaoDisponivel()? 'Nova versão '+cfg.atualizacao.versao+' disponível.' : invalida? 'O arquivo de versão publicado não está no formato esperado.' : (w.v || p.v)? 'O app já está na versão mais nova.' : 'Nenhuma versão nova publicada.', 4500);
+  }
   atualizarSemPerderFoco();
  }catch(e){ if(op.forcar) aviso('Não foi possível conferir: '+(e.message||e), 6000); }
  finally{ conferindoVersao=false; }
@@ -1412,17 +1426,17 @@ function faixaAtualizacao(){
  return '<a class="alerta-envio atualizacao'+(b? ' conflito' : '')+'" href="#atualizar">'+ic(b? 'alerta' : 'baixar')+'<span><b>'+(b? 'Atualize o app para enviar as vistorias.' : 'Nova versão '+esc(a.versao)+' disponível')+'</b> '+
   (b? 'Você pode continuar vistoriando.' : esc(a.novidades.length? 'Novidades: '+a.novidades.join('; ')+'.' : 'Toque para atualizar.'))+'</span><em class="at-bt">Atualizar</em></a>';
 }
-let ATU={fase:'', lidos:0, total:0, erro:'', permissao:null};
+let ATU={fase:'', lidos:0, total:0, erro:'', permissao:null, origem:''};
 const mbTxt=x=>(x/1048576).toFixed(1).replace('.',',');
 TELAS.atualizar = function(){
  const a=atualizacaoDisponivel();
- if(!a) return topo('Atualizar o app', {voltar:true, direita:'<span></span>'})+'<main class="pag centro"><div class="grande-ok">'+ic('ok')+'</div><h2>O app está atualizado</h2><p class="ajuda">Versão instalada: '+esc(VERSAO_APP)+'. O app confere a pasta da FUNAT sozinho, sempre que alcança a rede.</p><button class="bt claro largo" id="atConferir">'+ic('baixar')+'Conferir agora</button></main>';
+ if(!a) return topo('Atualizar o app', {voltar:true, direita:'<span></span>'})+'<main class="pag centro"><div class="grande-ok">'+ic('ok')+'</div><h2>O app está atualizado</h2><p class="ajuda">Versão instalada: '+esc(VERSAO_APP)+'. O app confere sozinho, pela internet e na pasta da FUNAT.</p><button class="bt claro largo" id="atConferir">'+ic('baixar')+'Conferir agora</button></main>';
  let corpo;
  if(ATU.permissao===false) corpo='<h2>Permitir as atualizações</h2><p class="ajuda">Uma vez só: o Android precisa deixar este app instalar a versão nova.</p><ol class="passos"><li>Toque em <b>Abrir configurações</b>.</li><li>Ative <b>Permitir desta fonte</b>.</li><li>Volte para o app (botão Voltar do celular).</li></ol>'+
   '<button class="bt pri largo alto" id="atPermissao">Abrir configurações</button><button class="bt txt largo" id="atDeNovo">Já ativei</button>';
- else if(ATU.fase==='baixando') corpo='<div class="at-prog"><p><b>Baixando da pasta da FUNAT…</b></p><div class="at-barra"><i style="width:'+(ATU.total? Math.round(ATU.lidos*100/ATU.total) : 0)+'%"></i></div><p class="ajuda" id="atNum">'+mbTxt(ATU.lidos)+' de '+mbTxt(ATU.total)+' MB</p><p class="ajuda">Não feche o app e fique no Wi-Fi da FUNAT.</p></div>';
+ else if(ATU.fase==='baixando') corpo='<div class="at-prog"><p><b>'+(ATU.origem==='web'? 'Baixando pela internet…' : 'Baixando da pasta da FUNAT…')+'</b></p><div class="at-barra"><i style="width:'+(ATU.total? Math.round(ATU.lidos*100/ATU.total) : 0)+'%"></i></div><p class="ajuda" id="atNum">'+mbTxt(ATU.lidos)+' de '+mbTxt(ATU.total)+' MB</p><p class="ajuda">'+(ATU.origem==='web'? 'Não feche o app. Prefira o Wi-Fi: são cerca de '+mbTxt(ATU.total)+' MB.' : 'Não feche o app e fique no Wi-Fi da FUNAT.')+'</p></div>';
  else if(ATU.fase==='pronto') corpo='<div class="grande-ok">'+ic('ok')+'</div><p><b>Arquivo conferido.</b></p><p class="ajuda"><span>O Android vai pedir para confirmar: toque em <b>Instalar</b> (ou <b>Atualizar</b>). Depois, abra o app de novo.</span></p><button class="bt pri largo alto" id="atInstalar">Instalar a versão '+esc(a.versao)+'</button>';
- else corpo=(ATU.erro? '<p class="nota-alerta">'+ic('alerta')+'<span>'+esc(ATU.erro)+'</span></p>' : '')+'<button class="bt pri largo alto" id="atBaixar">'+ic('baixar')+'Atualizar agora</button><p class="ajuda">No Wi-Fi da FUNAT. Suas vistorias, fotos e rascunhos continuam no aparelho.</p>';
+ else corpo=(ATU.erro? '<p class="nota-alerta">'+ic('alerta')+'<span>'+esc(ATU.erro)+'</span></p>' : '')+'<button class="bt pri largo alto" id="atBaixar">'+ic('baixar')+'Atualizar agora</button><p class="ajuda">'+(a.fonte==='web'? 'Pela internet (de preferência no Wi-Fi)' : 'No Wi-Fi da FUNAT')+'. Suas vistorias, fotos e rascunhos continuam no aparelho.</p>';
  return topo('Atualizar o app', {voltar:true, direita:'<span></span>'})+'<main class="pag"><section class="bloco"><h2>Versão '+esc(a.versao)+'</h2><p class="ajuda">Instalada: '+esc(VERSAO_APP)+' · download de '+mbTxt(a.tamanho)+' MB</p>'+
   (a.novidades.length? '<ul class="passos">'+a.novidades.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>' : '')+(bloqueadoParaEnviar()? '<p class="nota-alerta">'+ic('alerta')+'<span>'+esc(MSG_ATUALIZAR)+'</span></p>' : '')+'</section>'+
   '<section class="bloco at-corpo">'+corpo+'</section></main>';
@@ -1439,15 +1453,22 @@ async function baixarEInstalar(){
  await gravarAgora();
  try{ ATU.permissao=await Pasta.podeInstalar(); }catch(e){ ATU.permissao=true; }
  if(!ATU.permissao){ mostrar(true); return; }
- ATU={fase:'baixando', lidos:0, total:a.tamanho, erro:'', permissao:true}; mostrar(true);
+ const progresso=(l, t)=>{ ATU.lidos=l; ATU.total=t||a.tamanho; const bar=$('.at-barra i'), n=$('#atNum');
+  if(bar) bar.style.width=Math.round(ATU.lidos*100/ATU.total)+'%'; if(n) n.textContent=mbTxt(ATU.lidos)+' de '+mbTxt(ATU.total)+' MB'; };
+ const baixar=origem=>{ ATU={fase:'baixando', lidos:0, total:a.tamanho, erro:'', permissao:true, origem:origem}; mostrar(true);
+  return origem==='web'? Pasta.baixarAtualizacaoWeb({url:a.url, tamanho:a.tamanho, sha256:a.sha256}, progresso)
+   : Pasta.baixarAtualizacao({pasta:PASTA_ATUALIZACAO, arquivo:a.fonte==='web'? a.arquivoPasta : a.arquivo, tamanho:a.tamanho, sha256:a.sha256}, progresso); };
+ const origem=a.fonte==='web'? 'web' : 'pasta';
  try{
-  await Pasta.baixarAtualizacao({pasta:PASTA_ATUALIZACAO, arquivo:a.arquivo, tamanho:a.tamanho, sha256:a.sha256}, (l, t)=>{
-   ATU.lidos=l; ATU.total=t||a.tamanho; const bar=$('.at-barra i'), n=$('#atNum');
-   if(bar) bar.style.width=Math.round(ATU.lidos*100/ATU.total)+'%'; if(n) n.textContent=mbTxt(ATU.lidos)+' de '+mbTxt(ATU.total)+' MB'; });
+  /* pela internet não deu? se a pasta tem o mesmo arquivo, tenta por ela */
+  try{ await baixar(origem); }
+  catch(e){ if(origem==='web' && a.naPasta && cfg.pasta) await baixar('pasta'); else throw e; }
   cfg.apkConferido=a.codigo; gravarCfg();          // só agora a trava do "minimo" passa a valer (ver bloqueadoParaEnviar)
   ATU.fase='pronto'; mostrar(true); instalarBaixada();
  }catch(e){
-  ATU={fase:'', lidos:0, total:0, permissao:true, erro:['SEM_REDE','SEM_CONFIG','SENHA'].includes(e.code)? 'Não alcancei a pasta da FUNAT. Conecte-se ao Wi-Fi da FUNAT e tente de novo.' : (e.message||String(e))};
+  const semRede=['SEM_REDE','SEM_CONFIG','SENHA'].includes(e.code), semNet=e.code==='SEM_INTERNET';
+  ATU={fase:'', lidos:0, total:0, permissao:true, origem:'', erro:semNet? 'Não consegui baixar pela internet. Confira a conexão (ou vá para o Wi-Fi da FUNAT) e tente de novo.'
+   : semRede? 'Não alcancei a pasta da FUNAT. Conecte-se ao Wi-Fi da FUNAT e tente de novo.' : (e.message||String(e))};
   mostrar(true);
  }
 }
