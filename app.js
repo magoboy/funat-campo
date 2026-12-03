@@ -2,8 +2,8 @@
    Rotas pelo endereço (#inicio, #vistorias, #nova, #v/<id>, #foto/<id>/<n>, #envios, #pronta/<id>, #config).
    Cada vistoria fica em vistorias/<id>.json e as fotos em fotos/<id>/<foto>.jpg, na memória interna do app. */
 
-const VERSAO_APP = '0.9.16 (piloto 21)';
-const CODIGO_APP = 29;              // sobe a cada APK: o Android só instala por cima versão com código maior
+const VERSAO_APP = '0.9.17 (piloto 22)';
+const CODIGO_APP = 30;              // sobe a cada APK: o Android só instala por cima versão com código maior
 let VIST = [];                       // vistorias carregadas
 let cfg = lerCfg();
 
@@ -225,6 +225,7 @@ function miniFoto(v, f, i){
 function blocoRuido(v){
  const R=v.ruido;
  return '<details class="bloco"'+(R.usar||v.tipoDocumento==='termo_ruido'?' open':'')+' id="vRuido"><summary><span class="t-ic">'+ic('onda')+'</span><span><b>Medição de ruído</b><small>Pontos, etapas e GPS. Os níveis vêm do decibelímetro, no computador</small></span></summary>'+
+  blocoPlanejado(v)+
   '<label class="campo"><span>Condições do tempo</span><input data-r="meteorologia" value="'+esc(R.meteorologia)+'" placeholder="Ex.: tempo bom, sem vento"></label>'+
   quadroEtapasCampo(v)+
   R.medicoes.map((m,i)=>'<div class="medicao'+(m.etapa?' et-'+m.etapa:'')+'"><div class="m-cab"><b>Medição '+(i+1)+(m.ponto||m.etapa? ' · '+esc((m.ponto||'?')+' · '+(m.etapa==='fonte'?'com a fonte':m.etapa==='fundo'?'sem a fonte':'?')) : '')+'</b><button class="bt txt perigo" data-rm="'+i+'">Remover</button></div>'+
@@ -236,6 +237,50 @@ function blocoRuido(v){
   '<button class="bt pri largo" id="vMedirPonto">'+ic('mais')+'Ponto novo ('+esc(proximoPontoCampo(v))+', com a fonte)</button>'+
   pontosCampoRuido(v).filter(g=>g.fonte && !g.fundo).map(g=>'<button class="bt claro largo" data-refazer="'+esc(g.ponto)+'">'+ic('alvo')+'Medir de novo no '+esc(g.ponto)+' (sem a fonte)</button>').join('')+
   '<button class="bt txt largo" id="vMedir">'+ic('mais')+'Medição avulsa</button></details>';
+}
+/* ===== Requisição do Gestor na vistoria (0.9.17) =====
+   Os pontos planejados guiam o fiscal: distância e direção a partir do último GPS, sem internet. "Medir aqui" cria a medição
+   com a fonte daquele ponto e marca o GPS; a coordenada que vai para o termo é sempre a medida. */
+let POS_GUIA=null;      // última posição do GPS pedida para o guia (não fica gravada)
+function posGuia(v){
+ const c=[POS_GUIA, v.local].concat(((v.ruido&&v.ruido.medicoes)||[]).map(m=>m.pos)).filter(p=>p && p.e!==undefined);
+ return c.sort((a,b)=>String(b.em||'').localeCompare(String(a.em||'')))[0]||null;
+}
+function blocoPlanejado(v){
+ const q=v.ruido.planejado; if(!q) return '';
+ if(q.cancelada) return '<div class="plan-ruido cancelada"><b>'+ic('alerta')+'O Gestor cancelou a requisição de ruído</b><small>Os pontos planejados não valem mais. As medições feitas continuam na vistoria.</small></div>';
+ const pos=posGuia(v), g=pontosCampoRuido(v);
+ const guia=p=>{ const x=guiaAoPonto(pos, p); return x? '<span class="plan-dist">a '+esc(distanciaTexto(x.dist))+(x.direcao? ', para o '+x.direcao : '')+'</span>' : ''; };
+ const item=(p, rot, fonte)=>{ const gp=fonte? null : g.find(x=>x.ponto===p.id), feito=gp && gp.fonte, completo=gp && gp.completo;
+  return '<li class="plan-pt'+(completo?' feito':'')+'"><span class="plan-num'+(fonte?' fonte':'')+'">'+esc(rot)+'</span><div><b>'+esc(p.descricao||(fonte? 'Fonte do ruído' : 'Ponto '+p.id))+'</b>'+
+   '<small class="mono">E '+esc(GEO.fmtUTM(p.e))+' · N '+esc(GEO.fmtUTM(p.n))+'</small>'+guia(p)+
+   (fonte? '' : '<small>'+(completo? ic('ok')+'Medido com e sem a fonte' : feito? 'Medido com a fonte. Falta sem a fonte.' : 'Ainda não medido')+'</small>')+
+   '<div class="c-ac">'+(fonte || feito? '' : '<button class="bt pri" data-medir-plan="'+esc(p.id)+'">'+ic('alvo')+'Medir aqui ('+esc(p.id)+', com a fonte)</button>')+
+   '<button class="bt txt" data-mapa-pt="'+p.lat+','+p.lon+'" data-mapa-rot="'+esc((fonte? 'Fonte' : p.id)+(p.descricao? ' · '+p.descricao : ''))+'">'+ic('mapa')+'Google Maps</button></div></div></li>'; };
+ return '<div class="plan-ruido"><div class="plan-cab"><b>'+ic('lista')+'Requisição do Gestor'+(q.versao>1? ' (versão '+q.versao+')' : '')+'</b>'+
+  '<small>'+esc([PERIODOS_RUIDO_CAMPO[q.periodo], q.janela, q.zona? 'Zona: '+ZONAS_RUIDO_CAMPO[q.zona] : '', q.zonaSilencio? 'zona de silêncio' : ''].filter(Boolean).join(' · '))+'</small>'+
+  (q.instrucoes? '<p class="plan-instr">'+esc(q.instrucoes)+'</p>' : '')+'</div>'+
+  '<ol class="plan-lista">'+item(q.fonte, '★', true)+q.pontos.map(p=>item(p, p.id, false)).join('')+'</ol>'+
+  '<button class="bt claro largo" id="vGuiaGps">'+ic('alvo')+(pos? 'Atualizar as distâncias (GPS)' : 'Ver as distâncias (GPS)')+'</button>'+
+  '<p class="ajuda">'+(pos? 'Distâncias a partir do GPS de '+esc(quandoRelativo(pos.em))+'. ' : '')+'Funciona sem internet. O ponto planejado é só referência: o termo leva o GPS de onde você mediu. Acima de '+AVISO_PLANEJADO_M+' m o app avisa; acima de '+MOTIVO_PLANEJADO_M+' m, pede o motivo.</p></div>';
+}
+async function guiaAtualizar(v){
+ ocupado('Buscando o sinal do GPS…', {gps:true});
+ try{ const p=await Aparelho.posicao(); POS_GUIA=posicaoDe(p.lat, p.lon, p.precisao); ocupado(false); mostrar(true); }
+ catch(e){ ocupado(false); alert(e.message||String(e)); }
+}
+async function medirNoPlanejado(v, id){
+ const p=pontoPlanejado(v, id); if(!p) return;
+ const m=Object.assign(medicaoCampo(), {ponto:p.id, etapa:'fonte', local:p.descricao||'', horaIni:horaCurta()});
+ v.ruido.medicoes.push(m); v.ruido.usar=true; await gravarVistoria(v); mostrar(true);
+ await registrarPosicaoMedicao(v, v.ruido.medicoes.length-1);
+}
+/* depois do GPS da medição com a fonte: longe do ponto planejado, avisa; muito longe, pede o motivo */
+function conferirPlanejado(v, m){
+ const d=distanciaPlanejada(v, m); if(d===null || d<=AVISO_PLANEJADO_M) return;
+ if(d<=MOTIVO_PLANEJADO_M){ alert('Você está a '+Math.round(d)+' m do ponto '+m.ponto+' planejado pelo Gestor. Se puder, aproxime-se e marque o GPS de novo.'); return; }
+ const mot=prompt('Você está a '+Math.round(d)+' m do ponto '+m.ponto+' planejado pelo Gestor (mais de '+MOTIVO_PLANEJADO_M+' m).\n\nEscreva o motivo (portão fechado, recusa, acesso impossível…):', m.motivoPlanejado||'');
+ if(mot!==null) m.motivoPlanejado=String(mot).trim();
 }
 /* Quadro das duas etapas (0.9.14): o contador e o lembrete do procedimento */
 function quadroEtapasCampo(v){
@@ -253,6 +298,11 @@ function distEtapa1Html(v, m){
  const d=distanciaM(g.fonte.pos, m.pos);
  return d===null? '' : '<small class="'+(d>TOL_PONTO_CAMPO?'ruim':'boa')+'">a '+esc(distanciaTexto(d))+' do ponto da etapa 1'+(d>TOL_PONTO_CAMPO? ' (mais de '+TOL_PONTO_CAMPO+' m: aproxime-se e marque de novo)' : '')+'</small>';
 }
+function planejadoHtml(v, m, i){
+ const d=distanciaPlanejada(v, m); if(d===null) return '';
+ return '<br><small class="'+(d>AVISO_PLANEJADO_M?'ruim':'boa')+'">a '+esc(distanciaTexto(d))+' do ponto '+esc(m.ponto)+' planejado pelo Gestor</small>'+
+  (d>MOTIVO_PLANEJADO_M? '<label class="campo"><span>Motivo de medir longe do ponto planejado *</span><input data-m="'+i+'" data-k="motivoPlanejado" value="'+esc(m.motivoPlanejado||'')+'" placeholder="Ex.: portão fechado; acesso pela rua de trás"></label>' : '');
+}
 function gpsMedicaoHtml(v, m, i){
  if(!m.pos) return '<button class="bt claro largo" data-mgps="'+i+'">'+ic('alvo')+'Marcar o GPS deste ponto</button>'
   +(m.etapa==='fundo'? distEtapa1Html(v, m) : '')
@@ -260,13 +310,14 @@ function gpsMedicaoHtml(v, m, i){
  const d=distanciaM(m.pos, v.local), ruim=m.pos.precisao!==null && m.pos.precisao>30;
  return '<div class="utm medicao-gps"><span class="fuso">GPS deste ponto · UTM 22 S</span><b>E '+esc(GEO.fmtUTM(m.pos.e))+' m</b><b>N '+esc(GEO.fmtUTM(m.pos.n))+' m</b>'
   +'<small>'+(m.pos.precisao!==null? '<span class="'+(ruim?'ruim':'boa')+'">precisão ±'+m.pos.precisao+' m</span>' : '')+(d!==null? (m.pos.precisao!==null? ' · ' : '')+'a '+esc(distanciaTexto(d))+' do local da vistoria' : '')+'</small>'
-  +(m.etapa==='fundo'? '<br>' : '')+distEtapa1Html(v, m)+'</div>'
+  +(m.etapa==='fundo'? '<br>' : '')+distEtapa1Html(v, m)+planejadoHtml(v, m, i)+'</div>'
   +'<div class="c-ac"><button class="bt claro" data-mgps="'+i+'">'+ic('alvo')+'Atualizar o GPS</button><button class="bt txt" data-mgps-tira="'+i+'">Tirar o GPS</button></div>';
 }
 async function registrarPosicaoMedicao(v, i){
  const m=v.ruido.medicoes[i]; if(!m) return;
  ocupado('Buscando o sinal do GPS…', {gps:true});
- try{ const p=await Aparelho.posicao(); m.pos=posicaoDe(p.lat, p.lon, p.precisao); await gravarVistoria(v); ocupado(false); mostrar(true);
+ try{ const p=await Aparelho.posicao(); m.pos=posicaoDe(p.lat, p.lon, p.precisao); POS_GUIA=m.pos; await gravarVistoria(v); ocupado(false);
+  if(m.etapa==='fonte'){ conferirPlanejado(v, m); await gravarVistoria(v); } mostrar(true);
   aviso('GPS da medição '+(i+1)+' registrado'+(m.pos.precisao!==null? ' (±'+m.pos.precisao+' m)' : '')+'.');
   if(m.etapa==='fundo'){ const g=pontosCampoRuido(v).find(x=>x.ponto===String(m.ponto||'').toUpperCase()), d=g&&g.fonte? distanciaM(g.fonte.pos, m.pos) : null;
    if(d!==null && d>TOL_PONTO_CAMPO) alert('Você está a '+Math.round(d)+' m do ponto da etapa 1 ('+g.ponto+'). O limite é '+TOL_PONTO_CAMPO+' m. Volte ao mesmo lugar e marque o GPS de novo.'); } }
@@ -294,6 +345,11 @@ TELAS.v = function(id){
 TELAS.v.ligar = function(id){
  const v=acharVistoria(id); if(!v) return; preencherImagens(v);
  if(v.status==='a_vistoriar'){ iniciarVistoria(v); gravarDepois(v); }
+ /* requisição de ruído alterada ou cancelada pelo Gestor depois que a vistoria começou (0.9.17) */
+ const dq=v.demanda && demandaPorId(v.demanda.id);
+ if(dq && atualizarPlanejado(v, dq)){ gravarDepois(v); setTimeout(()=>{ mostrar(true); aviso(v.ruido.planejado.cancelada? 'O Gestor cancelou a requisição de ruído desta demanda.' : 'A requisição de ruído foi alterada pelo Gestor (versão '+v.ruido.planejado.versao+').', 6000); }, 0); }
+ const gg=$('#vGuiaGps'); if(gg) gg.onclick=()=>guiaAtualizar(v);
+ $$('[data-medir-plan]').forEach(b=>b.onclick=()=>medirNoPlanejado(v, b.dataset.medirPlan));
  $('#vData').onchange=e=>{ v.dataVistoria=e.target.value; gravarDepois(v); };
  $('#vHora').onchange=e=>{ v.horaVistoria=e.target.value; gravarDepois(v); };
  $('#vNotas').oninput=e=>{ v.anotacoes=e.target.value; gravarDepois(v); };
@@ -973,7 +1029,7 @@ function cartaoDemanda(d){
  const du=diasUteisDesde(dataBrParaIso(d.repasse||d.entrada)), f=fiscalizadaEm(d), doc=documentoDe(d), v=vistoriaDe(d), id=encodeURIComponent(idDemanda(d));
  const e=separarEndereco(d.endereco);
  return '<article class="cartao demanda'+(du>=15?' velha':'')+(selVist==='d:'+idDemanda(d)?' sel':'')+'" data-sel="d:'+esc(idDemanda(d))+'"><div class="c-l1"><span class="tag t-planilha">PLANILHA</span><b>'+esc(d.protocolo)+'</b>'+(du!==null? '<span class="idade'+(du>=15?' muito':'')+'">'+(du? 'há '+du+' dia'+(du>1?'s':'')+' úte'+(du>1?'is':'l') : 'hoje')+'</span>' : '')+'</div>'+
-  (d.assunto? '<h3>'+esc(d.assunto)+'</h3>' : '')+(d.endereco? '<p class="loc">'+ic('pino')+esc([e.bairro,e.endereco].filter(Boolean).join(' · '))+'</p>' : '')+
+  (d.assunto? '<h3>'+esc(d.assunto)+'</h3>' : '')+(d.endereco? '<p class="loc">'+ic('pino')+esc([e.bairro,e.endereco].filter(Boolean).join(' · '))+'</p>' : '')+linhaRequisicao(d)+
   '<p class="st">'+esc(!naoIniciada(d) && d.situacaoTexto? d.situacaoTexto+(d.notificacao? ' em '+d.notificacao : '')+(f? ' · fiscalizado em '+dataBrCampo(f) : '') : f? 'Fiscalizado em '+dataBrCampo(f)+' (planilha)' : v? ((ehRetorno(v)? numeroVisita(v)+'ª visita ' : 'Vistoria ')+(v.status==='concluida'? 'concluída no app' : 'em andamento no app')) : 'Ainda não vistoriada · repassada em '+(d.repasse||d.entrada||'?'))+'</p>'+
   (d.observacoes? '<p class="obs">'+ic('lapis')+esc(d.observacoes)+'</p>' : '')+(d.diligencias && !/^\s*fiscaliz\w*\s*\d/i.test(d.diligencias)? '<p class="obs">'+ic('lista')+esc(d.diligencias)+'</p>' : '')+
   (doc? '<a class="doc-ligado" href="#doc/'+encodeURIComponent(doc.id)+'">'+ic('arquivo')+'<span>Documento: '+esc(situacaoDoc(doc))+'</span></a>' : '')+
@@ -981,7 +1037,13 @@ function cartaoDemanda(d){
   ((v? v.status==='concluida' : !naoIniciada(d))? '<button class="bt '+(v? 'claro' : 'pri')+'" data-retorno="'+id+'">'+ic('girar')+'Voltar ao local</button>' : '')+
   (d.endereco? '<button class="bt txt" data-mapa-end="'+esc(d.endereco)+'">'+ic('mapa')+'Mapa</button>' : '')+'</div></article>';
 }
-function tipoSugerido(d){ const a=semAcento(d.assunto); return /RUIDO|SOM |SONOR|BARULHO/.test(a)? 'termo_ruido' : 'relatorio_simplificado'; }
+/* requisição de ruído do Gestor no cartão (0.9.17) */
+function linhaRequisicao(d){
+ const q=requisicaoRuido(d);
+ if(q) return '<p class="req-ruido">'+ic('onda')+'<span><b>'+esc(resumoRequisicao(q).toUpperCase())+'</b><small>Pontos marcados pelo Gestor. Abra a vistoria para ver a distância até cada um.'+(q.instrucoes? '<br>'+esc(q.instrucoes) : '')+'</small></span></p>';
+ return d && d.ruido && d.ruido.estado==='cancelada'? '<p class="req-ruido cancelada">'+ic('onda')+'<span>Requisição de ruído cancelada pelo Gestor</span></p>' : '';
+}
+function tipoSugerido(d){ if(requisicaoRuido(d)) return 'termo_ruido'; const a=semAcento(d.assunto); return /RUIDO|SOM |SONOR|BARULHO/.test(a)? 'termo_ruido' : 'relatorio_simplificado'; }
 async function iniciarDaDemanda(id){
  const d=demandaPorId(id);
  if(!d){ aviso('Esta demanda não está mais na sua lista da planilha (redistribuída ou encerrada). Toque em "Ler agora" em Meus dados para conferir.', 7000); return false; }
@@ -1531,6 +1593,7 @@ document.addEventListener('click', e=>{
  const rv=e.target.closest('[data-retorno-v]'); if(rv){ const vv=acharVistoria(rv.dataset.retornoV); if(vv) voltarAoLocal({v:vv}); return; }
  const lr=e.target.closest('[data-limpar-retorno]'); if(lr){ const vv=acharVistoria(lr.dataset.limparRetorno); if(vv && confirm('Dispensar o retorno combinado para '+(vv.voltarEm? dataBrCampo(vv.voltarEm) : 'esta vistoria')+'?')){ vv.voltarEm=''; gravarVistoria(vv).then(()=>mostrar(true)); } return; }
  if(e.target.closest('[data-ler-planilha]')){ atualizarDemandas({}); return; }
+ const mpt=e.target.closest('[data-mapa-pt]'); if(mpt){ const [la, lo]=mpt.dataset.mapaPt.split(','); Aparelho.abrirMapa(+la, +lo, mpt.dataset.mapaRot||'Ponto'); return; }
  const me=e.target.closest('[data-mapa-end]'); if(me){ Aparelho.abrirEndereco(me.dataset.mapaEnd+', Tubarão - SC'); return; }
  const mp=e.target.closest('[data-mapa]'); if(mp){ const v=acharVistoria(mp.dataset.mapa); if(v&&v.local) Aparelho.abrirMapa(v.local.lat, v.local.lon, protocoloTexto(v)); }
 });

@@ -519,3 +519,23 @@ button.resumo-docs{width:100%;border:0;font:inherit;text-align:left;cursor:point
 .etapas-campo small{display:block;margin-top:4px;color:inherit}
 .medicao.et-fonte{border-left:5px solid #1f5fbf}
 .medicao.et-fundo{border-left:5px solid #e8710a}
+/* requisição de ruído do Gestor (0.9.17) */
+.req-ruido{display:flex;gap:8px;align-items:flex-start;font-size:14px;background:#fff4e0;color:#7a4a00;border-radius:8px;padding:8px 10px;margin:8px 0}
+.req-ruido .ic{width:18px;height:18px;flex:none;margin-top:1px}
+.req-ruido small{display:block;font-weight:400;margin-top:2px}
+.req-ruido.cancelada{background:#eee;color:#555}
+.plan-ruido{border:1px solid #f0c987;background:#fffaf0;border-radius:10px;padding:10px 12px;margin:10px 0}
+.plan-ruido.cancelada{border-color:#ccc;background:#f4f4f4}
+.plan-ruido.cancelada b,.plan-ruido.cancelada small{display:block}
+.plan-cab b{display:flex;gap:6px;align-items:center}
+.plan-cab small{display:block;color:#7a4a00;margin-top:2px}
+.plan-instr{margin:6px 0 0;font-size:14px;white-space:pre-wrap}
+.plan-lista{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.plan-pt{display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:8px;padding:8px}
+.plan-pt.feito{background:#e6f4ea}
+.plan-pt b{display:block}
+.plan-pt small{display:block;color:#555}
+.plan-pt .c-ac{margin-top:6px}
+.plan-num{flex:none;width:32px;height:32px;border-radius:50%;background:#0b5a44;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.plan-num.fonte{background:#c0392b}
+.plan-dist{display:block;font-weight:600;color:#0b5a44;margin-top:2px}

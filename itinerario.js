@@ -172,10 +172,16 @@ function cartaoPlano(d, base){
  const id=idDemanda(d), p=pontoDe(d), du=diasUteisDesde(dataBrParaIso(d.repasse||d.entrada)), marcado=!!PLAN.sel && PLAN.sel.has(id);
  return '<label class="cartao it-plano'+(marcado?'':' desmarcado')+'"><input type="checkbox" data-sel="'+esc(id)+'"'+(marcado?' checked':'')+'><div>'+
   '<div class="c-l1"><b>'+esc(d.protocolo)+'</b>'+(du!==null? '<span class="idade'+(du>=15?' muito':'')+'">'+(du? 'há '+du+' d.u.' : 'hoje')+'</span>' : '')+(ehRetornoDemanda(d)? '<span class="pilula">retorno</span>' : '')+'</div>'+
-  (d.assunto? '<h3>'+esc(d.assunto)+'</h3>' : '')+(ehRetornoDemanda(d) && infoRetorno(d)? '<p class="st">'+esc(infoRetorno(d))+'</p>' : '')+(d.endereco? '<p class="loc">'+ic('pino')+esc(d.endereco)+'</p>' : '')+
+  (d.assunto? '<h3>'+esc(d.assunto)+'</h3>' : '')+(ehRetornoDemanda(d) && infoRetorno(d)? '<p class="st">'+esc(infoRetorno(d))+'</p>' : '')+(d.endereco? '<p class="loc">'+ic('pino')+esc(d.endereco)+'</p>' : '')+reqRuidoPlano(d)+
   '<p class="it-pe">'+(p? '<span class="it-dist">'+ic('rota')+'a '+esc(kmTxt(distanciaGeo(base, p)*1.3))+' da FUNAT'+(p.precisao==='rua'||p.precisao==='aproximada'? ' (aprox.)' : p.fonte==='link'? ' (link)' : '')+'</span>'
    : '<span class="it-sempos">'+ic('alerta')+'posição desconhecida</span><button class="bt txt mini-bt" data-link="'+esc(id)+'">Colar link do Google Maps</button>')+
   '<span class="it-dono'+(d.doColega?' colega':'')+'">'+(d.doColega? esc(nomeFiscal(d.fiscal)) : 'Minha demanda')+'</span></p></div></label>';
+}
+/* requisição de ruído do Gestor (0.9.17): a dupla também vê os pontos e as instruções; a distância até cada um fica na vistoria */
+function reqRuidoPlano(d){
+ const q=requisicaoRuido(d); if(!q) return '';
+ const pts=[q.fonte? '★ fonte'+(q.fonte.descricao? ': '+q.fonte.descricao : '') : ''].concat(q.pontos.map(p=>p.id+(p.descricao? ': '+p.descricao : ''))).filter(Boolean);
+ return '<p class="req-ruido">'+ic('onda')+'<span><b>'+esc(resumoRequisicao(q).toUpperCase())+'</b><small>'+esc(pts.join(' · '))+(q.instrucoes? '<br>'+esc(q.instrucoes) : '')+'</small></span></p>';
 }
 function estimativa(lista, base){
  const pts=[base].concat(lista.map(pontoDe).filter(Boolean)); if(pts.length<2) return {dist:0, dur:0};

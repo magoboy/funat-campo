@@ -62,6 +62,8 @@ function pendenciasRuidoCampo(v){
  if(completos<MIN_PONTOS_CAMPO) av.push('Ruído: '+completos+' de '+MIN_PONTOS_CAMPO+' pontos completos. Cada ponto precisa da medição com a fonte e da medição sem a fonte, com o GPS. Sem isso, o termo não sai no computador.');
  meds.forEach((m,i)=>{ if(!m.pos) av.push('Ruído: medição '+(i+1)+' sem o GPS do ponto.'); if(!m.ponto || !m.etapa) av.push('Ruído: medição '+(i+1)+' sem o ponto ou a etapa.'); });
  g.forEach(x=>{ if(x.distancia!==null && x.distancia>TOL_PONTO_CAMPO) av.push('Ruído: no '+x.ponto+', a medição sem a fonte está a '+Math.round(x.distancia)+' m da medição com a fonte (limite '+TOL_PONTO_CAMPO+' m).'); });
+ meds.forEach(m=>{ const d=distanciaPlanejada(v, m); if(d!==null && d>MOTIVO_PLANEJADO_M && !String(m.motivoPlanejado||'').trim())
+  av.push('Ruído: o '+String(m.ponto).toUpperCase()+' foi medido a '+Math.round(d)+' m do ponto planejado pelo Gestor. Escreva o motivo (portão fechado, recusa, acesso impossível…).'); });
  return av;
 }
 
@@ -166,6 +168,13 @@ function paraDocumento(v, fotosB64, elaborador){
              amostras:0, taxa:null, serie:null, grafico:null, arquivo:'', observacao:m.observacao||'',
              ponto:String(m.ponto||'').trim().toUpperCase(), etapa:m.etapa||'', precisao:(m.pos&&m.pos.precisao!==undefined)? m.pos.precisao : null, justificativa:''})),
            fotos:fotos};
+  /* requisição do Gestor (0.9.17): os pontos planejados vão à parte (o termo impresso não os mostra) e a zona já vem escolhida */
+  const q=R.planejado;
+  if(q && !q.cancelada){
+   s.ruido.planejado={id:q.id, versao:q.versao, periodo:q.periodo, janela:q.janela, zona:q.zona, zonaSilencio:!!q.zonaSilencio, instrucoes:q.instrucoes, fonte:q.fonte, pontos:q.pontos};
+   if(q.zona){ s.ruido.zona=q.zona; s.ruido.zonaSilencio=!!q.zonaSilencio; }
+   s.ruido.medicoes.forEach((x,i)=>{ const m=R.medicoes[i], d=distanciaPlanejada(v, m); if(d!==null){ x.distanciaPlanejado=Math.round(d); if(String(m.motivoPlanejado||'').trim()) x.motivoPlanejado=String(m.motivoPlanejado).trim(); } });
+  }
  }
  return s;
 }
@@ -371,11 +380,50 @@ function separarEndereco(t){
  if(p.length>1 && !/\d/.test(u) && !/^(pr[óo]x|ao lado|final)/i.test(u)) return {bairro:u, endereco:p.slice(0,-1).join(', ')};
  return pareceLogradouroEnd(t)? {bairro:'', endereco:t} : {bairro:t, endereco:''};
 }
+/* ===== Requisição de ruído do Painel do Gestor (script V54, app 0.9.17, Painel do Auxiliar 4.82.0) =====
+   A planilha manda, em cada demanda com requisição, o campo "ruido": a fonte e de 3 a 6 pontos planejados (lat/lng), o período,
+   a janela, a zona e as instruções. O ponto planejado é só referência: a coordenada medida é sempre a do GPS do celular. */
+const PERIODOS_RUIDO_CAMPO={diurno:'Diurno (7h às 19h)', vespertino:'Vespertino (19h às 22h)', noturno:'Noturno (22h às 7h)'};
+const ZONAS_RUIDO_CAMPO={res1:'Residencial I', res23:'Residencial II e III', com1:'Comercial I', com2:'Comercial II', com3:'Comercial III'};
+/* a requisição ativa da demanda, com as coordenadas também em UTM 22 S; cancelada ou ausente: null */
+function requisicaoRuido(d){
+ const r=d && d.ruido; if(!r || r.estado!=='ativa' || !r.fonte || !Array.isArray(r.pontos) || !r.pontos.length) return null;
+ const pt=(o, id)=>{ const lat=+o.lat, lon=+(o.lng!==undefined? o.lng : o.lon); if(!isFinite(lat) || !isFinite(lon)) return null;
+  const u=GEO.paraUTM(lat, lon); return {id:id, descricao:String(o.descricao||'').trim(), lat:+lat.toFixed(6), lon:+lon.toFixed(6), e:+u.este.toFixed(2), n:+u.norte.toFixed(2)}; };
+ const fonte=pt(r.fonte, 'fonte'), pontos=r.pontos.map((p,i)=>pt(p, String(p.id||'P'+(i+1)).toUpperCase())).filter(Boolean);
+ if(!fonte || !pontos.length) return null;
+ return {id:String(r.id||''), versao:+r.versao||1, periodo:String(r.periodo||''), janela:String(r.janela||''), zona:ZONAS_RUIDO_CAMPO[r.zona]? r.zona : '',
+  zonaSilencio:!!r.zonaSilencio, instrucoes:String(r.instrucoes||''), fonte:fonte, pontos:pontos};
+}
+/* "Ruído · 4 pontos · noturno · sexta depois das 22h" */
+function resumoRequisicao(q){ if(!q) return ''; const per=PERIODOS_RUIDO_CAMPO[q.periodo]; return 'Ruído · '+q.pontos.length+' ponto'+(q.pontos.length===1?'':'s')+(per? ' · '+per.split(' ')[0].toLowerCase() : '')+(q.janela? ' · '+q.janela : ''); }
 function vistoriaDaDemanda(d, tipoDocumento){
- const p=parseProtocolo(d.protocolo), e=separarEndereco(d.endereco);
- const v=novaVistoria({tipoDocumento:tipoDocumento||'relatorio', expedienteTipo:p.tipo, expedienteNum:p.num, assunto:d.assunto, bairro:e.bairro, endereco:e.endereco});
+ const p=parseProtocolo(d.protocolo), e=separarEndereco(d.endereco), q=requisicaoRuido(d);
+ const v=novaVistoria({tipoDocumento:q? 'termo_ruido' : tipoDocumento||'relatorio', expedienteTipo:p.tipo, expedienteNum:p.num, assunto:d.assunto, bairro:e.bairro, endereco:e.endereco});
  v.demanda={id:idDemanda(d), linha:d.linha, protocolo:d.protocolo, entrada:d.entrada, repasse:d.repasse, diligencias:d.diligencias||''};
+ if(q){ v.ruido.planejado=q; v.ruido.usar=true; }
  return v;
+}
+/* Guia até o ponto planejado, sem internet: distância e direção a partir da última posição do GPS */
+function rumoGraus(a, b){
+ const r=x=>x*Math.PI/180, f1=r(a.lat), f2=r(b.lat), dl=r(b.lon-a.lon);
+ return (Math.atan2(Math.sin(dl)*Math.cos(f2), Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))*180/Math.PI+360)%360;
+}
+function direcaoTexto(g){ return ['norte','nordeste','leste','sudeste','sul','sudoeste','oeste','noroeste'][Math.round(((g%360)+360)%360/45)%8]; }
+function guiaAoPonto(pos, alvo){ if(!pos || !alvo) return null; const d=distanciaM(pos, alvo); if(d===null) return null; return {dist:d, direcao:d<3? '' : direcaoTexto(rumoGraus(pos, alvo))}; }
+/* o ponto planejado da medição (P1, P2…), se a vistoria tem requisição */
+function pontoPlanejado(v, ponto){ const q=v && v.ruido && v.ruido.planejado; if(!q || q.cancelada) return null; const id=String(ponto||'').trim().toUpperCase(); return (q.pontos||[]).find(p=>p.id===id)||null; }
+/* distância da medição COM A FONTE até o ponto planejado (a etapa 2 já é conferida contra a etapa 1) */
+function distanciaPlanejada(v, m){ if(!m || m.etapa!=='fonte' || !m.pos) return null; return distanciaM(pontoPlanejado(v, m.ponto), m.pos); }
+const AVISO_PLANEJADO_M=30, MOTIVO_PLANEJADO_M=50;
+/* Leitura nova da planilha: a vistoria não concluída acompanha a versão da requisição (alterada ou cancelada) */
+function atualizarPlanejado(v, d){
+ if(!v || !d || !d.ruido || v.status==='concluida') return false;
+ const atual=v.ruido.planejado||null, versao=+d.ruido.versao||0;
+ if(atual && versao<=(+atual.versao||0)) return false;
+ if(d.ruido.estado==='cancelada'){ if(!atual || atual.cancelada) return false; v.ruido.planejado=Object.assign({}, atual, {versao:versao, cancelada:true}); return true; }
+ const q=requisicaoRuido(d); if(!q) return false;
+ v.ruido.planejado=q; return true;
 }
 
 /* ===== Correções do auxiliar no celular (documento devolvido) =====
